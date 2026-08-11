@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Smart Dustbin – Real-Time Monitoring Dashboard</title>
+  <meta name="description"
+        content="Real-time IoT dashboard for AI-powered dustbin fill-level monitoring using Arduino UNO and HC-SR04 ultrasonic sensor." />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- App Styles -->
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     HEADER
+═══════════════════════════════════════════════════════════════════════ -->
+<header class="header">
+  <div class="header-inner container">
+
+    <div class="header-brand">
+      <span class="brand-icon" aria-hidden="true">🗑️</span>
+      <div>
+        <h1 class="brand-title">AI Smart Dustbin</h1>
+        <p class="brand-sub">Real-Time Waste-Level Monitoring</p>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <!-- Arduino connection badge -->
+      <div id="connection-badge" class="badge badge-disconnected">
+        <span class="badge-dot" id="badge-dot"></span>
+        <span id="badge-label">Connecting…</span>
+      </div>
+
+      <!-- Last updated -->
+      <div class="last-updated-wrap">
+        <span class="lbl">Last updated:</span>
+        <span id="last-updated" class="mono">--:--:--</span>
+      </div>
+    </div>
+
+  </div>
+</header>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     FULLNESS ALERT BANNER  (shown only when ≥ 90%)
+═══════════════════════════════════════════════════════════════════════ -->
+<div id="full-alert-banner" class="full-alert-banner hidden">
+  <span class="full-alert-icon">🔴</span>
+  <strong>DUSTBIN FULL — Please empty the dustbin immediately.</strong>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     MAIN CONTENT
+═══════════════════════════════════════════════════════════════════════ -->
+<main class="container">
+
+  <!-- ── Row 1: Stats Cards ───────────────────────────────────────────── -->
+  <section class="stats-grid" aria-label="Key Metrics">
+
+    <!-- Current Fill -->
+    <div class="stat-card" id="card-fill">
+      <div class="stat-label">Current Fill</div>
+      <div class="stat-value" id="stat-fill">--</div>
+      <div class="stat-unit">%</div>
+      <div class="stat-bar-wrap">
+        <div class="stat-bar" id="stat-fill-bar"></div>
+      </div>
+    </div>
+
+    <!-- Distance -->
+    <div class="stat-card" id="card-distance">
+      <div class="stat-label">Distance</div>
+      <div class="stat-value" id="stat-distance">--</div>
+      <div class="stat-unit">cm</div>
+      <div class="stat-sub">Empty space above waste</div>
+    </div>
+
+    <!-- Status -->
+    <div class="stat-card" id="card-status">
+      <div class="stat-label">Status</div>
+      <div class="stat-status-value" id="stat-status">--</div>
+      <div class="status-indicator" id="status-indicator">
+        <span class="status-pulse" id="status-pulse"></span>
+      </div>
+    </div>
+
+    <!-- Filling Rate -->
+    <div class="stat-card" id="card-rate">
+      <div class="stat-label">Filling Rate</div>
+      <div class="stat-value" id="stat-rate">--</div>
+      <div class="stat-unit" id="stat-rate-unit">% / hr</div>
+      <div class="stat-sub" id="stat-rate-sub"></div>
+    </div>
+
+  </section>
+
+
+  <!-- ── Row 2: Dustbin Visual + AI Panel ────────────────────────────── -->
+  <section class="visual-ai-row" aria-label="Dustbin Visual and AI Prediction">
+
+    <!-- Dustbin Visualisation -->
+    <div class="panel dustbin-panel" id="dustbin-panel">
+      <h2 class="panel-title">Live Dustbin View</h2>
+
+      <div class="bin-scene">
+
+        <!-- Lid -->
+        <div class="bin-lid" id="bin-lid" aria-hidden="true">
+          <div class="lid-handle"></div>
+        </div>
+
+        <!-- Body -->
+        <div class="bin-body" id="bin-body">
+          <!-- Fill level (grows from bottom) -->
+          <div class="bin-fill" id="bin-fill" aria-hidden="true"></div>
+
+          <!-- Percentage text overlay -->
+          <div class="bin-pct-label" id="bin-pct-label">0%</div>
+
+          <!-- Waste texture stripes (decorative) -->
+          <div class="waste-texture" id="waste-texture" aria-hidden="true"></div>
+        </div>
+
+        <!-- Base -->
+        <div class="bin-base" aria-hidden="true"></div>
+
+      </div><!-- /.bin-scene -->
+
+      <!-- Status below the bin -->
+      <div class="bin-status-label" id="bin-status-label">Waiting for data…</div>
+
+    </div><!-- /.dustbin-panel -->
+
+
+    <!-- AI Prediction Panel -->
+    <div class="panel ai-panel" id="ai-panel">
+      <h2 class="panel-title">
+        <span class="ai-icon">🤖</span> AI Prediction
+      </h2>
+
+      <div class="ai-disclaimer">
+        <p>
+          <strong>Note:</strong> The 90% threshold detection is
+          <em>rule-based</em>. The prediction below uses
+          <strong>Machine Learning (Linear Regression)</strong> to estimate
+          <em>when</em> the bin will reach 90% based on historical filling
+          patterns.
+        </p>
+      </div>
+
+      <div class="ai-message" id="ai-message">
+        Waiting for data…
+      </div>
+
+      <div class="ai-stats" id="ai-stats">
+        <div class="ai-stat-row" id="ai-eta-row">
+          <span class="ai-stat-label">Expected full at</span>
+          <span class="ai-stat-value mono" id="ai-eta">--:--</span>
+        </div>
+        <div class="ai-stat-row" id="ai-hours-row">
+          <span class="ai-stat-label">Time remaining</span>
+          <span class="ai-stat-value" id="ai-hours">--</span>
+        </div>
+        <div class="ai-stat-row">
+          <span class="ai-stat-label">Readings collected</span>
+          <span class="ai-stat-value mono" id="ai-readings">0</span>
+        </div>
+        <div class="ai-stat-row">
+          <span class="ai-stat-label">Min. readings needed</span>
+          <span class="ai-stat-value mono" id="ai-min-readings">10</span>
+        </div>
+      </div>
+
+      <!-- Progress bar toward minimum readings -->
+      <div class="ai-data-progress">
+        <div class="ai-data-bar-track">
+          <div class="ai-data-bar" id="ai-data-bar"></div>
+        </div>
+        <span class="ai-data-bar-label" id="ai-data-bar-label">0 / 10 readings</span>
+      </div>
+
+    </div><!-- /.ai-panel -->
+
+  </section><!-- /.visual-ai-row -->
+
+
+  <!-- ── Row 3: Live Graph ────────────────────────────────────────────── -->
+  <section class="panel chart-panel" aria-label="Live Fill Graph">
+    <h2 class="panel-title">
+      📈 Live Dustbin Fill Level
+      <span class="chart-badge">Real-time · Arduino data</span>
+    </h2>
+    <div class="chart-wrap">
+      <canvas id="fill-chart" aria-label="Live fill level chart"></canvas>
+    </div>
+  </section>
+
+</main>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     FOOTER
+═══════════════════════════════════════════════════════════════════════ -->
+<footer class="footer">
+  <div class="container">
+    <span>AI Smart Dustbin &nbsp;·&nbsp; Arduino UNO + HC-SR04 &nbsp;·&nbsp;
+      Flask + SQLite + scikit-learn</span>
+    <span class="footer-right">
+      <span class="dot-sep">⬤</span>
+      Rule-based threshold · ML-based prediction
+    </span>
+  </div>
+</footer>
+
+<!-- App JavaScript -->
+<script src="/static/js/dashboard.js"></script>
+</body>
+</html>
